@@ -31,6 +31,10 @@ submitted them; public rating data contains no comments or user IDs.
 
 ## Firebase Setup
 
+Without Firebase compile-time values, the app opens in demo mode with seeded
+ratings. Feedback works in memory but is lost when the app closes. Configure
+Firebase below to persist feedback and use live shared ratings.
+
 1. Create a Firebase project in the [Firebase Console](https://console.firebase.google.com/).
 2. In **Authentication → Sign-in method**, enable **Anonymous**.
 3. Create a **Cloud Firestore** database.

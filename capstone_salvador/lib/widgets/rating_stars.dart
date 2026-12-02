@@ -23,7 +23,7 @@ class RatingStars extends StatelessWidget {
                 ? Icons.star_rounded
                 : Icons.star_outline_rounded,
             color: starValue <= value
-                ? Colors.amber.shade700
+                ? Colors.yellow.shade700
                 : colorScheme.outline,
           ),
         );

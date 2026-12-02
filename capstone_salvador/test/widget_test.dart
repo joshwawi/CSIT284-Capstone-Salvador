@@ -1,18 +1,39 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:capstone_salvador/main.dart';
-import 'package:capstone_salvador/models/dummy_evaluations.dart';
 import 'package:capstone_salvador/models/evaluation.dart';
-import 'package:capstone_salvador/services/feedback_repository.dart';
+import 'package:capstone_salvador/services/in_memory_feedback_repository.dart';
 
 void main() {
+  final binding = TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+  });
+  tearDown(() {
+    binding.platformDispatcher.clearAccessibilityFeaturesTestValue();
+  });
+
+  testWidgets('shows teachers when Firebase is not configured', (tester) async {
+    await tester.pumpWidget(const AppBootstrap());
+    await tester.pumpAndSettle();
+
+    expect(find.text('STUDENT FEEDBACK'), findsOneWidget);
+    expect(find.text('Dr. Ana Reyes'), findsOneWidget);
+    expect(find.byKey(const Key('school-doodle-background')), findsOneWidget);
+    expect(find.textContaining('Demo mode:'), findsNothing);
+
+    await tester.tap(find.text('Ratings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rating Summary'), findsOneWidget);
+    expect(find.byKey(const Key('school-doodle-background')), findsOneWidget);
+  });
+
   testWidgets('shows teacher feedback screen and Firebase average', (
     tester,
   ) async {
-    final repository = MemoryFeedbackRepository();
+    final repository = InMemoryFeedbackRepository();
     addTearDown(repository.dispose);
     await tester.pumpWidget(StudentFeedbackApp(repository: repository));
     await tester.pumpAndSettle();
@@ -47,6 +68,49 @@ void main() {
     );
   });
 
+  testWidgets('switches between light and dark mode', (tester) async {
+    final repository = InMemoryFeedbackRepository();
+    addTearDown(repository.dispose);
+    await tester.pumpWidget(StudentFeedbackApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    final feedbackHeader = find.byKey(const Key('feedback-header'));
+    expect(
+      Theme.of(tester.element(feedbackHeader)).brightness,
+      Brightness.light,
+    );
+
+    await tester.tap(find.byTooltip('Switch to dark mode'));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(feedbackHeader)).brightness,
+      Brightness.dark,
+    );
+
+    await tester.tap(find.byTooltip('Switch to light mode'));
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(feedbackHeader)).brightness,
+      Brightness.light,
+    );
+  });
+
+  testWidgets('falling books move down the background', (tester) async {
+    final binding = tester.binding;
+    binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures();
+    final repository = InMemoryFeedbackRepository();
+    addTearDown(repository.dispose);
+    await tester.pumpWidget(StudentFeedbackApp(repository: repository));
+
+    final fallingBook = find.byKey(const Key('falling-book-0')).first;
+    final start = tester.getTopLeft(fallingBook);
+    await tester.pump(const Duration(milliseconds: 400));
+    final end = tester.getTopLeft(fallingBook);
+
+    expect(end.dy, greaterThan(start.dy));
+  });
+
   testWidgets('requires a star rating before submitting feedback', (
     tester,
   ) async {
@@ -55,7 +119,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final repository = MemoryFeedbackRepository();
+    final repository = InMemoryFeedbackRepository();
     addTearDown(repository.dispose);
     await tester.pumpWidget(StudentFeedbackApp(repository: repository));
     await tester.pumpAndSettle();
@@ -74,7 +138,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final repository = MemoryFeedbackRepository();
+    final repository = InMemoryFeedbackRepository();
     addTearDown(repository.dispose);
     await tester.pumpWidget(StudentFeedbackApp(repository: repository));
     await tester.pumpAndSettle();
@@ -94,7 +158,7 @@ void main() {
   testWidgets('navigates to rating summary with ten dummy teachers', (
     tester,
   ) async {
-    final repository = MemoryFeedbackRepository();
+    final repository = InMemoryFeedbackRepository();
     addTearDown(repository.dispose);
     await tester.pumpWidget(StudentFeedbackApp(repository: repository));
     await tester.pumpAndSettle();
@@ -111,7 +175,7 @@ void main() {
   test(
     'repository supports creating, reading, updating, and deleting feedback',
     () async {
-      final repository = MemoryFeedbackRepository();
+      final repository = InMemoryFeedbackRepository();
       addTearDown(repository.dispose);
 
       await repository.createFeedback(
@@ -147,91 +211,4 @@ void main() {
       );
     },
   );
-}
-
-class MemoryFeedbackRepository implements FeedbackRepository {
-  MemoryFeedbackRepository()
-    : _ratings = [
-        for (var index = 0; index < 10; index++)
-          RatingRecord(
-            id: 'seed-$index',
-            teacherId: 'ana-reyes',
-            rating: [5, 5, 4, 5, 4, 5, 5, 4, 5, 4][index],
-          ),
-      ];
-
-  final List<RatingRecord> _ratings;
-  final List<FeedbackEntry> _entries = [];
-  final StreamController<List<RatingRecord>> _ratingChanges =
-      StreamController<List<RatingRecord>>.broadcast();
-  final StreamController<List<FeedbackEntry>> _feedbackChanges =
-      StreamController<List<FeedbackEntry>>.broadcast();
-  int _nextId = 0;
-
-  Stream<List<T>> _watch<T>(
-    List<T> Function() current,
-    StreamController<List<T>> changes,
-  ) async* {
-    yield current();
-    yield* changes.stream;
-  }
-
-  @override
-  Stream<List<RatingRecord>> watchRatings() =>
-      _watch(() => List.of(_ratings), _ratingChanges);
-
-  @override
-  Stream<List<FeedbackEntry>> watchMyFeedback() =>
-      _watch(() => List.of(_entries), _feedbackChanges);
-
-  @override
-  Future<void> createFeedback({
-    required String teacherId,
-    required int rating,
-    required String comment,
-  }) async {
-    final entry = FeedbackEntry(
-      id: 'entry-${_nextId++}',
-      teacherId: teacherId,
-      rating: rating,
-      comment: comment.trim(),
-      updatedAt: DateTime.now(),
-    );
-    _entries.add(entry);
-    _ratings.add(
-      RatingRecord(id: entry.id, teacherId: teacherId, rating: rating),
-    );
-    _publish();
-  }
-
-  @override
-  Future<void> updateFeedback(FeedbackEntry entry) async {
-    final index = _entries.indexWhere((item) => item.id == entry.id);
-    if (index < 0) throw StateError('Feedback entry not found');
-    _entries[index] = entry;
-    final ratingIndex = _ratings.indexWhere((item) => item.id == entry.id);
-    _ratings[ratingIndex] = RatingRecord(
-      id: entry.id,
-      teacherId: entry.teacherId,
-      rating: entry.rating,
-    );
-    _publish();
-  }
-
-  @override
-  Future<void> deleteFeedback(String entryId) async {
-    _entries.removeWhere((entry) => entry.id == entryId);
-    _ratings.removeWhere((rating) => rating.id == entryId);
-    _publish();
-  }
-
-  void _publish() {
-    _ratingChanges.add(List.of(_ratings));
-    _feedbackChanges.add(List.of(_entries));
-  }
-
-  Future<void> dispose() async {
-    await _ratingChanges.close();
-    await _feedbackChanges.close();
-  }
 }

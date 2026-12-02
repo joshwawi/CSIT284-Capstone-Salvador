@@ -4,16 +4,19 @@ import '../models/evaluation.dart';
 import '../services/feedback_repository.dart';
 import '../widgets/average_rating_card.dart';
 import '../widgets/rating_stars.dart';
+import '../widgets/school_doodle_background.dart';
 
 class FeedbackScreen extends StatefulWidget {
   const FeedbackScreen({
     super.key,
     required this.evaluations,
     required this.repository,
+    required this.onThemeToggle,
   });
 
   final List<Evaluation> evaluations;
   final FeedbackRepository repository;
+  final VoidCallback onThemeToggle;
 
   @override
   State<FeedbackScreen> createState() => _FeedbackScreenState();
@@ -129,237 +132,270 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 760),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-              children: [
-                Container(
-                  key: const Key('feedback-header'),
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: colorScheme.primary,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        backgroundColor: colorScheme.tertiaryContainer,
-                        foregroundColor: colorScheme.onTertiaryContainer,
-                        child: const Icon(Icons.rate_review_outlined),
+      backgroundColor: Colors.transparent,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        title: const SizedBox.shrink(),
+        actions: [
+          IconButton(
+            onPressed: widget.onThemeToggle,
+            tooltip: colorScheme.brightness == Brightness.dark
+                ? 'Switch to light mode'
+                : 'Switch to dark mode',
+            icon: Icon(
+              colorScheme.brightness == Brightness.dark
+                  ? Icons.light_mode_outlined
+                  : Icons.dark_mode_outlined,
+            ),
+          ),
+        ],
+      ),
+      body: Stack(
+        children: [
+          const Positioned.fill(child: SchoolDoodleBackground()),
+          SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+                  children: [
+                    Container(
+                      key: const Key('feedback-header'),
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary,
+                        borderRadius: BorderRadius.circular(20),
                       ),
-                      const SizedBox(width: 14),
-                      Expanded(
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            backgroundColor: colorScheme.tertiaryContainer,
+                            foregroundColor: colorScheme.onTertiaryContainer,
+                            child: const Icon(Icons.rate_review_outlined),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'STUDENT FEEDBACK',
+                                  style: Theme.of(context).textTheme.titleLarge
+                                      ?.copyWith(
+                                        color: colorScheme.onPrimary,
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 0.8,
+                                      ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'Share your thoughts anonymously',
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: colorScheme.onPrimary.withValues(
+                                          alpha: 0.9,
+                                        ),
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    StreamBuilder<List<RatingRecord>>(
+                      stream: _ratingsStream,
+                      builder: (context, snapshot) {
+                        if (snapshot.hasError) {
+                          return _StreamError(
+                            message: snapshot.error.toString(),
+                          );
+                        }
+                        if (!snapshot.hasData) {
+                          return const Card(
+                            child: Padding(
+                              padding: EdgeInsets.all(24),
+                              child: Center(child: CircularProgressIndicator()),
+                            ),
+                          );
+                        }
+
+                        final ratings = snapshot.data!
+                            .where((rating) => rating.teacherId == _selected.id)
+                            .toList();
+                        final average = ratings.isEmpty
+                            ? 0.0
+                            : ratings
+                                      .map((rating) => rating.rating)
+                                      .reduce((a, b) => a + b) /
+                                  ratings.length;
+                        return AverageRatingCard(
+                          average: average,
+                          responseCount: ratings.length,
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    Card(
+                      color: colorScheme.tertiaryContainer,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'STUDENT FEEDBACK',
-                              style: Theme.of(context).textTheme.titleLarge
-                                  ?.copyWith(
-                                    color: colorScheme.onPrimary,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.8,
-                                  ),
+                              'Your evaluation',
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w700),
                             ),
-                            const SizedBox(height: 2),
+                            const SizedBox(height: 12),
+                            DropdownButtonFormField<Evaluation>(
+                              initialValue: _selected,
+                              dropdownColor: colorScheme.tertiaryContainer,
+                              decoration: InputDecoration(
+                                labelText: 'Teacher',
+                                border: const OutlineInputBorder(),
+                                prefixIcon: const Icon(Icons.person_outline),
+                                filled: true,
+                                fillColor: colorScheme.tertiaryContainer,
+                              ),
+                              items: widget.evaluations
+                                  .map(
+                                    (evaluation) => DropdownMenuItem(
+                                      value: evaluation,
+                                      child: Text(evaluation.teacherName),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (evaluation) {
+                                if (evaluation == null) return;
+                                setState(() {
+                                  _selected = evaluation;
+                                  _rating = 0;
+                                  _commentController.clear();
+                                });
+                              },
+                            ),
+                            const SizedBox(height: 8),
                             Text(
-                              'Share your thoughts anonymously',
+                              _selected.subject,
                               style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
-                                    color: colorScheme.onPrimary.withValues(
-                                      alpha: 0.9,
-                                    ),
+                                    color: colorScheme.onSurfaceVariant,
                                   ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-                StreamBuilder<List<RatingRecord>>(
-                  stream: _ratingsStream,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return _StreamError(message: snapshot.error.toString());
-                    }
-                    if (!snapshot.hasData) {
-                      return const Card(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Center(child: CircularProgressIndicator()),
-                        ),
-                      );
-                    }
-
-                    final ratings = snapshot.data!
-                        .where((rating) => rating.teacherId == _selected.id)
-                        .toList();
-                    final average = ratings.isEmpty
-                        ? 0.0
-                        : ratings
-                                  .map((rating) => rating.rating)
-                                  .reduce((a, b) => a + b) /
-                              ratings.length;
-                    return AverageRatingCard(
-                      average: average,
-                      responseCount: ratings.length,
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                Card(
-                  color: colorScheme.tertiaryContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Your evaluation',
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 12),
-                        DropdownButtonFormField<Evaluation>(
-                          initialValue: _selected,
-                          decoration: InputDecoration(
-                            labelText: 'Teacher',
-                            border: const OutlineInputBorder(),
-                            prefixIcon: const Icon(Icons.person_outline),
-                            filled: true,
-                            fillColor: colorScheme.tertiaryContainer,
-                          ),
-                          items: widget.evaluations
-                              .map(
-                                (evaluation) => DropdownMenuItem(
-                                  value: evaluation,
-                                  child: Text(evaluation.teacherName),
+                            const SizedBox(height: 20),
+                            Text(
+                              'Your rating',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 8),
+                            RatingStars(
+                              value: _rating,
+                              onChanged: (value) {
+                                setState(() => _rating = value);
+                              },
+                            ),
+                            Text(
+                              _rating == 0
+                                  ? 'Select 1 to 5 stars'
+                                  : '$_rating out of 5',
+                              key: const Key('selected-rating'),
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                            const SizedBox(height: 16),
+                            TextField(
+                              controller: _commentController,
+                              minLines: 4,
+                              maxLines: 6,
+                              maxLength: 500,
+                              textInputAction: TextInputAction.done,
+                              decoration: InputDecoration(
+                                labelText: 'Comments',
+                                hintText: 'What went well? What could improve?',
+                                alignLabelWithHint: true,
+                                border: const OutlineInputBorder(),
+                                filled: true,
+                                fillColor: colorScheme.tertiaryContainer,
+                                prefixIcon: const Padding(
+                                  padding: EdgeInsets.only(bottom: 56),
+                                  child: Icon(Icons.chat_bubble_outline),
                                 ),
-                              )
-                              .toList(),
-                          onChanged: (evaluation) {
-                            if (evaluation == null) return;
-                            setState(() {
-                              _selected = evaluation;
-                              _rating = 0;
-                              _commentController.clear();
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _selected.subject,
-                          style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 20),
-                        Text(
-                          'Your rating',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 8),
-                        RatingStars(
-                          value: _rating,
-                          onChanged: (value) {
-                            setState(() => _rating = value);
-                          },
-                        ),
-                        Text(
-                          _rating == 0
-                              ? 'Select 1 to 5 stars'
-                              : '$_rating out of 5',
-                          key: const Key('selected-rating'),
-                          textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 16),
-                        TextField(
-                          controller: _commentController,
-                          minLines: 4,
-                          maxLines: 6,
-                          maxLength: 500,
-                          textInputAction: TextInputAction.done,
-                          decoration: InputDecoration(
-                            labelText: 'Comments',
-                            hintText: 'What went well? What could improve?',
-                            alignLabelWithHint: true,
-                            border: const OutlineInputBorder(),
-                            filled: true,
-                            fillColor: colorScheme.tertiaryContainer,
-                            prefixIcon: const Padding(
-                              padding: EdgeInsets.only(bottom: 56),
-                              child: Icon(Icons.chat_bubble_outline),
+                              ),
                             ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.lock_outline,
-                              size: 18,
-                              color: colorScheme.onSurfaceVariant,
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.lock_outline,
+                                  size: 18,
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'Anonymous submission',
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                'Anonymous submission',
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
+                            const SizedBox(height: 16),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 48,
+                              child: FilledButton.icon(
+                                key: const Key('submit-feedback'),
+                                onPressed: _isSubmitting ? null : _submit,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: colorScheme.primary,
+                                  foregroundColor: colorScheme.onPrimary,
+                                ),
+                                icon: _isSubmitting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.send_outlined),
+                                label: Text(
+                                  _isSubmitting
+                                      ? 'Submitting...'
+                                      : 'Submit Feedback',
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 16),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 48,
-                          child: FilledButton.icon(
-                            key: const Key('submit-feedback'),
-                            onPressed: _isSubmitting ? null : _submit,
-                            style: FilledButton.styleFrom(
-                              backgroundColor: colorScheme.tertiaryContainer,
-                              foregroundColor: colorScheme.onTertiaryContainer,
-                            ),
-                            icon: _isSubmitting
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Icon(Icons.send_outlined),
-                            label: Text(
-                              _isSubmitting
-                                  ? 'Submitting...'
-                                  : 'Submit Feedback',
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
+                    const SizedBox(height: 16),
+                    _MyFeedbackSection(
+                      evaluations: widget.evaluations,
+                      stream: _myFeedbackStream,
+                      onEdit: _editFeedback,
+                      onDelete: _deleteFeedback,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                _MyFeedbackSection(
-                  evaluations: widget.evaluations,
-                  stream: _myFeedbackStream,
-                  onEdit: _editFeedback,
-                  onDelete: _deleteFeedback,
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
   }

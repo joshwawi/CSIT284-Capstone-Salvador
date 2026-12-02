@@ -9,6 +9,7 @@ import 'screens/ratings_summary_screen.dart';
 import 'services/feedback_repository.dart';
 import 'services/firebase_options.dart';
 import 'services/firestore_feedback_repository.dart';
+import 'services/in_memory_feedback_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -23,14 +24,13 @@ class AppBootstrap extends StatefulWidget {
 }
 
 class _AppBootstrapState extends State<AppBootstrap> {
+  late final _firebaseOptions = FirebaseOptionsConfig.currentPlatformOptions();
   late final Future<FeedbackRepository> _repository = _initializeFirebase();
 
   Future<FeedbackRepository> _initializeFirebase() async {
-    final options = FirebaseOptionsConfig.currentPlatformOptions();
+    final options = _firebaseOptions;
     if (options == null) {
-      throw StateError(
-        'Firebase is not configured. Follow the Firebase setup steps in README.md.',
-      );
+      return InMemoryFeedbackRepository();
     }
 
     await Firebase.initializeApp(options: options);
@@ -71,10 +71,25 @@ class _AppBootstrapState extends State<AppBootstrap> {
   }
 }
 
-class StudentFeedbackApp extends StatelessWidget {
+class StudentFeedbackApp extends StatefulWidget {
   const StudentFeedbackApp({super.key, required this.repository});
 
   final FeedbackRepository repository;
+
+  @override
+  State<StudentFeedbackApp> createState() => _StudentFeedbackAppState();
+}
+
+class _StudentFeedbackAppState extends State<StudentFeedbackApp> {
+  ThemeMode _themeMode = ThemeMode.light;
+
+  void _toggleTheme() {
+    setState(() {
+      _themeMode = _themeMode == ThemeMode.light
+          ? ThemeMode.dark
+          : ThemeMode.light;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -82,63 +97,81 @@ class StudentFeedbackApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Student Feedback',
       theme: _appTheme(),
-      home: MainNavigation(repository: repository),
+      darkTheme: _appTheme(brightness: Brightness.dark),
+      themeMode: _themeMode,
+      home: MainNavigation(
+        repository: widget.repository,
+        onThemeToggle: _toggleTheme,
+      ),
     );
   }
 }
 
-ThemeData _appTheme() {
+ThemeData _appTheme({Brightness brightness = Brightness.light}) {
   const skyBlue = Color(0xFF87CEEB);
-  const panelWhite = Colors.white;
-  const ink = Color(0xFF17324D);
+  const lightInk = Color(0xFF17324D);
+  const darkBackground = Color(0xFF14212B);
+  const darkSurface = Color(0xFF233744);
+  const darkInk = Color(0xFFE8F0F6);
+  final isDark = brightness == Brightness.dark;
+  final background = isDark ? darkBackground : skyBlue;
+  final panelSurface = isDark ? darkSurface : Colors.white;
+  final ink = isDark ? darkInk : lightInk;
   final colorScheme =
       ColorScheme.fromSeed(
         seedColor: const Color(0xFF3E89B5),
-        brightness: Brightness.light,
+        brightness: brightness,
       ).copyWith(
-        primary: const Color(0xFF28688F),
+        primary: isDark ? const Color(0xFF4F9AC2) : const Color(0xFF28688F),
         onPrimary: Colors.white,
-        primaryContainer: skyBlue,
+        primaryContainer: isDark ? darkSurface : skyBlue,
         onPrimaryContainer: ink,
-        tertiaryContainer: panelWhite,
+        tertiaryContainer: panelSurface,
         onTertiaryContainer: ink,
-        surface: skyBlue,
+        surface: background,
         onSurface: ink,
-        onSurfaceVariant: const Color(0xFF3D5872),
-        surfaceContainerLowest: skyBlue,
-        surfaceContainerLow: skyBlue,
-        surfaceContainer: skyBlue,
-        surfaceContainerHigh: skyBlue,
-        surfaceContainerHighest: skyBlue,
+        onSurfaceVariant: isDark
+            ? const Color(0xFFB8C8D4)
+            : const Color(0xFF3D5872),
+        surfaceContainerLowest: background,
+        surfaceContainerLow: background,
+        surfaceContainer: background,
+        surfaceContainerHigh: background,
+        surfaceContainerHighest: background,
       );
 
   return ThemeData(
     useMaterial3: true,
+    brightness: brightness,
     colorScheme: colorScheme,
-    scaffoldBackgroundColor: skyBlue,
+    scaffoldBackgroundColor: background,
     textTheme: Typography.material2021().black.apply(
       bodyColor: ink,
       displayColor: ink,
     ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: skyBlue,
-      foregroundColor: ink,
+    appBarTheme: AppBarTheme(backgroundColor: background, foregroundColor: ink),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: background,
+      indicatorColor: isDark
+          ? const Color(0xFF38596E)
+          : const Color(0xFF6FB7D8),
     ),
-    navigationBarTheme: const NavigationBarThemeData(
-      backgroundColor: skyBlue,
-      indicatorColor: Color(0xFF6FB7D8),
-    ),
-    cardTheme: const CardThemeData(
-      color: skyBlue,
+    cardTheme: CardThemeData(
+      color: background,
       surfaceTintColor: Colors.transparent,
     ),
   );
 }
 
 class MainNavigation extends StatefulWidget {
-  const MainNavigation({super.key, required this.repository});
+  const MainNavigation({
+    super.key,
+    required this.repository,
+    required this.onThemeToggle,
+  });
 
   final FeedbackRepository repository;
+  final VoidCallback onThemeToggle;
 
   @override
   State<MainNavigation> createState() => _MainNavigationState();
@@ -146,24 +179,49 @@ class MainNavigation extends StatefulWidget {
 
 class _MainNavigationState extends State<MainNavigation> {
   final List<Evaluation> _evaluations = buildDummyEvaluations();
+  final PageController _pageController = PageController();
   int _selectedIndex = 0;
+
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      FeedbackScreen(evaluations: _evaluations, repository: widget.repository),
+      FeedbackScreen(
+        evaluations: _evaluations,
+        repository: widget.repository,
+        onThemeToggle: widget.onThemeToggle,
+      ),
       RatingsSummaryScreen(
         evaluations: _evaluations,
         repository: widget.repository,
+        onThemeToggle: widget.onThemeToggle,
       ),
     ];
 
     return Scaffold(
-      body: IndexedStack(index: _selectedIndex, children: pages),
+      body: PageView(
+        controller: _pageController,
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          for (var index = 0; index < pages.length; index++)
+            TickerMode(enabled: index == _selectedIndex, child: pages[index]),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
+          if (index == _selectedIndex) return;
           setState(() => _selectedIndex = index);
+          _pageController.animateToPage(
+            index,
+            duration: const Duration(milliseconds: 350),
+            curve: Curves.easeInOutCubic,
+          );
         },
         destinations: const [
           NavigationDestination(
