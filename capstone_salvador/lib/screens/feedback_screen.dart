@@ -46,7 +46,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
 
   Future<void> _submit() async {
     if (_rating == 0) {
-      _showMessage('Please select a star rating');
+      _showMessage('Please select a star rating', isError: true);
       return;
     }
 
@@ -65,7 +65,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       _showMessage('Anonymous feedback submitted');
     } catch (error) {
       if (!mounted) return;
-      _showMessage('Could not submit feedback: $error');
+      _showMessage('Could not submit feedback: $error', isError: true);
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
@@ -90,7 +90,9 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       );
       if (mounted) _showMessage('Feedback updated');
     } catch (error) {
-      if (mounted) _showMessage('Could not update feedback: $error');
+      if (mounted) {
+        _showMessage('Could not update feedback: $error', isError: true);
+      }
     }
   }
 
@@ -118,13 +120,47 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       await widget.repository.deleteFeedback(entry.id);
       if (mounted) _showMessage('Feedback deleted');
     } catch (error) {
-      if (mounted) _showMessage('Could not delete feedback: $error');
+      if (mounted) {
+        _showMessage('Could not delete feedback: $error', isError: true);
+      }
     }
   }
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+  void _showMessage(String message, {bool isError = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isError
+            ? Theme.of(context).colorScheme.error
+            : Theme.of(context).colorScheme.primary,
+        content: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline : Icons.check_circle_outline,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(message)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _chooseTeacher() async {
+    final evaluation = await showDialog<Evaluation>(
+      context: context,
+      builder: (context) => _TeacherPickerDialog(
+        evaluations: widget.evaluations,
+        selected: _selected,
+      ),
+    );
+    if (evaluation == null || !mounted) return;
+    setState(() {
+      _selected = evaluation;
+      _rating = 0;
+      _commentController.clear();
+    });
   }
 
   @override
@@ -254,40 +290,23 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                             const SizedBox(height: 12),
-                            DropdownButtonFormField<Evaluation>(
-                              initialValue: _selected,
-                              dropdownColor: colorScheme.tertiaryContainer,
-                              decoration: InputDecoration(
-                                labelText: 'Teacher',
-                                border: const OutlineInputBorder(),
-                                prefixIcon: const Icon(Icons.person_outline),
-                                filled: true,
-                                fillColor: colorScheme.tertiaryContainer,
+                            InkWell(
+                              key: const Key('teacher-picker'),
+                              onTap: _chooseTeacher,
+                              borderRadius: BorderRadius.circular(12),
+                              child: InputDecorator(
+                                decoration: const InputDecoration(
+                                  labelText: 'Teacher',
+                                  border: OutlineInputBorder(),
+                                  prefixIcon: Icon(Icons.person_outline),
+                                  suffixIcon: Icon(Icons.search),
+                                ),
+                                child: Text(
+                                  '${_selected.teacherName} · ${_selected.subject}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              items: widget.evaluations
-                                  .map(
-                                    (evaluation) => DropdownMenuItem(
-                                      value: evaluation,
-                                      child: Text(evaluation.teacherName),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (evaluation) {
-                                if (evaluation == null) return;
-                                setState(() {
-                                  _selected = evaluation;
-                                  _rating = 0;
-                                  _commentController.clear();
-                                });
-                              },
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _selected.subject,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
                             ),
                             const SizedBox(height: 20),
                             Text(
@@ -300,17 +319,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                               onChanged: (value) {
                                 setState(() => _rating = value);
                               },
-                            ),
-                            Text(
-                              _rating == 0
-                                  ? 'Select 1 to 5 stars'
-                                  : '$_rating out of 5',
-                              key: const Key('selected-rating'),
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
                             ),
                             const SizedBox(height: 16),
                             TextField(
@@ -343,7 +351,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    'Anonymous submission',
+                                    'Anonymous · Only your account can edit your comment',
                                     style: Theme.of(context).textTheme.bodySmall
                                         ?.copyWith(
                                           color: colorScheme.onSurfaceVariant,
@@ -358,7 +366,9 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
                               height: 48,
                               child: FilledButton.icon(
                                 key: const Key('submit-feedback'),
-                                onPressed: _isSubmitting ? null : _submit,
+                                onPressed: _isSubmitting || _rating == 0
+                                    ? null
+                                    : _submit,
                                 style: FilledButton.styleFrom(
                                   backgroundColor: colorScheme.primary,
                                   foregroundColor: colorScheme.onPrimary,
@@ -397,6 +407,120 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _TeacherPickerDialog extends StatefulWidget {
+  const _TeacherPickerDialog({
+    required this.evaluations,
+    required this.selected,
+  });
+
+  final List<Evaluation> evaluations;
+  final Evaluation selected;
+
+  @override
+  State<_TeacherPickerDialog> createState() => _TeacherPickerDialogState();
+}
+
+class _TeacherPickerDialogState extends State<_TeacherPickerDialog> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final matches = widget.evaluations.where((evaluation) {
+      final query = _query.trim().toLowerCase();
+      return evaluation.teacherName.toLowerCase().contains(query) ||
+          evaluation.subject.toLowerCase().contains(query);
+    }).toList();
+
+    return AlertDialog(
+      title: const Text('Choose a teacher'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: SizedBox(
+          width: MediaQuery.sizeOf(context).width * 0.8,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const Key('teacher-search'),
+                controller: _searchController,
+                onChanged: (value) => setState(() => _query = value),
+                decoration: InputDecoration(
+                  hintText: 'Search name or subject',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () {
+                            _searchController.clear();
+                            setState(() => _query = '');
+                          },
+                          icon: const Icon(Icons.close),
+                        ),
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                height: 300,
+                child: matches.isEmpty
+                    ? const Center(child: Text('No teachers found'))
+                    : ListView.separated(
+                        itemCount: matches.length,
+                        separatorBuilder: (context, index) =>
+                            const Divider(height: 1),
+                        itemBuilder: (context, index) {
+                          final evaluation = matches[index];
+                          return ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: CircleAvatar(
+                              child: Text(
+                                evaluation.teacherName
+                                    .replaceAll(
+                                      RegExp(
+                                        r'^(Dr\.|Prof\.|Ms\.|Mr\.|Engr\.)\s*',
+                                      ),
+                                      '',
+                                    )
+                                    .substring(0, 1),
+                              ),
+                            ),
+                            title: Text(evaluation.teacherName),
+                            subtitle: Text(evaluation.subject),
+                            trailing: evaluation.id == widget.selected.id
+                                ? Icon(
+                                    Icons.check_circle,
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
+                                  )
+                                : null,
+                            onTap: () => Navigator.pop(context, evaluation),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
     );
   }
 }

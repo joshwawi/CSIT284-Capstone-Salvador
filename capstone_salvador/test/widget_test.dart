@@ -20,7 +20,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('STUDENT FEEDBACK'), findsOneWidget);
-    expect(find.text('Dr. Ana Reyes'), findsOneWidget);
+    expect(find.textContaining('Dr. Ana Reyes'), findsOneWidget);
     expect(find.byKey(const Key('school-doodle-background')), findsOneWidget);
     expect(find.textContaining('Demo mode:'), findsNothing);
 
@@ -40,20 +40,20 @@ void main() {
 
     expect(find.text('STUDENT FEEDBACK'), findsOneWidget);
     expect(find.text('Your evaluation'), findsOneWidget);
-    expect(find.text('Dr. Ana Reyes'), findsOneWidget);
+    expect(find.textContaining('Dr. Ana Reyes'), findsOneWidget);
     expect(find.text('4.6'), findsOneWidget);
     expect(find.text('10 responses'), findsOneWidget);
 
     final theme = Theme.of(
       tester.element(find.byKey(const Key('feedback-header'))),
     );
-    expect(theme.scaffoldBackgroundColor, const Color(0xFF87CEEB));
-    expect(theme.colorScheme.surface, const Color(0xFF87CEEB));
-    expect(theme.colorScheme.primaryContainer, const Color(0xFF87CEEB));
+    expect(theme.scaffoldBackgroundColor, const Color(0xFFF4F7FA));
+    expect(theme.colorScheme.surface, const Color(0xFFF4F7FA));
+    expect(theme.colorScheme.primaryContainer, const Color(0xFFE5F1F7));
     expect(theme.colorScheme.tertiaryContainer, Colors.white);
     expect(theme.colorScheme.onSurface, const Color(0xFF17324D));
-    expect(theme.cardTheme.color, const Color(0xFF87CEEB));
-    expect(theme.navigationBarTheme.backgroundColor, const Color(0xFF87CEEB));
+    expect(theme.cardTheme.color, Colors.white);
+    expect(theme.navigationBarTheme.backgroundColor, const Color(0xFFF4F7FA));
 
     final header = tester.widget<Container>(
       find.byKey(const Key('feedback-header')),
@@ -111,7 +111,7 @@ void main() {
     expect(end.dy, greaterThan(start.dy));
   });
 
-  testWidgets('requires a star rating before submitting feedback', (
+  testWidgets('keeps submit disabled until a star rating is selected', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(800, 1000);
@@ -124,12 +124,33 @@ void main() {
     await tester.pumpWidget(StudentFeedbackApp(repository: repository));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.byKey(const Key('submit-feedback')));
-    await tester.tap(find.byKey(const Key('submit-feedback')));
-    await tester.pump();
-
-    expect(find.text('Please select a star rating'), findsOneWidget);
+    final submitButton = tester.widget<FilledButton>(
+      find.byKey(const Key('submit-feedback')),
+    );
+    expect(submitButton.onPressed, isNull);
     expect(await repository.watchMyFeedback().first, isEmpty);
+  });
+
+  testWidgets('searches and selects a teacher by subject', (tester) async {
+    final repository = InMemoryFeedbackRepository();
+    addTearDown(repository.dispose);
+    await tester.pumpWidget(StudentFeedbackApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byKey(const Key('teacher-picker')));
+    await tester.tap(find.byKey(const Key('teacher-picker')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('teacher-search')),
+      'Database Systems',
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dr. Maria Lopez'), findsOneWidget);
+    await tester.tap(find.text('Dr. Maria Lopez'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Dr. Maria Lopez · Database Systems'), findsOneWidget);
   });
 
   testWidgets('creates feedback and updates the average', (tester) async {
@@ -144,6 +165,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('rating-5')));
+    await tester.pump();
+    expect(find.text('5 out of 5 · Excellent'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Great teaching!');
     await tester.ensureVisible(find.byKey(const Key('submit-feedback')));
     await tester.tap(find.byKey(const Key('submit-feedback')));
@@ -168,8 +191,26 @@ void main() {
 
     expect(find.text('Rating Summary'), findsOneWidget);
     expect(find.text('All Teacher Ratings'), findsOneWidget);
-    expect(find.text('10 teachers'), findsOneWidget);
+    expect(find.text('10 of 10 teachers'), findsOneWidget);
     expect(find.text('Dr. Ana Reyes'), findsOneWidget);
+
+    await tester.tap(find.text('Dr. Ana Reyes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Rating distribution'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('ratings-search')));
+    await tester.enterText(
+      find.byKey(const Key('ratings-search')),
+      'Database Systems',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 10 teachers'), findsOneWidget);
+    expect(find.text('Dr. Maria Lopez'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('response-filter')));
+    await tester.pumpAndSettle();
+    expect(find.text('0 of 10 teachers'), findsOneWidget);
+    expect(find.text('No teachers meet the response filter'), findsOneWidget);
   });
 
   test(

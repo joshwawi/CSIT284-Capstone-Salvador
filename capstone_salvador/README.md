@@ -12,6 +12,10 @@ Anonymous Authentication works in the background so students do not need to
 create an account. Comments are only readable by the anonymous user who
 submitted them; public rating data contains no comments or user IDs.
 
+The evaluation form includes searchable teacher selection and guided five-star
+labels. The ratings summary supports teacher search, sorting, response-count
+filtering, and per-teacher rating distributions.
+
 ## Firebase Features
 
 - **Create:** Submit a rating and optional comment.

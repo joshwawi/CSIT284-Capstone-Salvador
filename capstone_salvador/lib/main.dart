@@ -108,13 +108,13 @@ class _StudentFeedbackAppState extends State<StudentFeedbackApp> {
 }
 
 ThemeData _appTheme({Brightness brightness = Brightness.light}) {
-  const skyBlue = Color(0xFF87CEEB);
+  const lightBackground = Color(0xFFF4F7FA);
   const lightInk = Color(0xFF17324D);
   const darkBackground = Color(0xFF14212B);
   const darkSurface = Color(0xFF233744);
   const darkInk = Color(0xFFE8F0F6);
   final isDark = brightness == Brightness.dark;
-  final background = isDark ? darkBackground : skyBlue;
+  final background = isDark ? darkBackground : lightBackground;
   final panelSurface = isDark ? darkSurface : Colors.white;
   final ink = isDark ? darkInk : lightInk;
   final colorScheme =
@@ -124,7 +124,7 @@ ThemeData _appTheme({Brightness brightness = Brightness.light}) {
       ).copyWith(
         primary: isDark ? const Color(0xFF4F9AC2) : const Color(0xFF28688F),
         onPrimary: Colors.white,
-        primaryContainer: isDark ? darkSurface : skyBlue,
+        primaryContainer: isDark ? darkSurface : const Color(0xFFE5F1F7),
         onPrimaryContainer: ink,
         tertiaryContainer: panelSurface,
         onTertiaryContainer: ink,
@@ -133,11 +133,11 @@ ThemeData _appTheme({Brightness brightness = Brightness.light}) {
         onSurfaceVariant: isDark
             ? const Color(0xFFB8C8D4)
             : const Color(0xFF3D5872),
-        surfaceContainerLowest: background,
-        surfaceContainerLow: background,
-        surfaceContainer: background,
-        surfaceContainerHigh: background,
-        surfaceContainerHighest: background,
+        surfaceContainerLowest: panelSurface,
+        surfaceContainerLow: panelSurface,
+        surfaceContainer: panelSurface,
+        surfaceContainerHigh: panelSurface,
+        surfaceContainerHighest: panelSurface,
       );
 
   return ThemeData(
@@ -157,8 +157,10 @@ ThemeData _appTheme({Brightness brightness = Brightness.light}) {
           : const Color(0xFF6FB7D8),
     ),
     cardTheme: CardThemeData(
-      color: background,
+      color: panelSurface,
       surfaceTintColor: Colors.transparent,
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
     ),
   );
 }
